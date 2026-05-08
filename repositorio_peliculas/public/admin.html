@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Panel Administrador</h1>
+        <a href="index.html">Salir</a>
+    </header>
+
+    <h3>Gestionar Catálogo (Agregar / Editar)</h3>
+    <div class="form-container">
+        <input id="nombre" placeholder="Nombre de la película">
+        <input id="anio" type="number" placeholder="Año">
+        <input id="director" placeholder="Director">
+        <input id="imagen" placeholder="URL de Imagen">
+        <input id="sinopsis" placeholder="Sinopsis">
+        <input id="actores" placeholder="Actor 1, Actor 2...">
+        <button id="btnGuardar" onclick="guardar()">Agregar al Sistema</button>
+    </div>
+
+    <input id="buscar" placeholder="Buscar cualquier película...">
+    <div id="peliculas"></div>
+
+    <script>
+        // IDENTIDAD: Recuperamos el nombre del administrador (usualmente "admin")
+        let usuario = localStorage.getItem("usuario"); 
+        let editando = null; // ID de la película si estamos en modo edición
+
+        /**
+         * CARGAR: Muestra TODAS las películas sin importar quién las subió.
+         */
+        function cargar(texto=""){
+            fetch("/peliculas?buscar="+texto)
+            .then(r=>r.json())
+            .then(data=>{
+                peliculas.innerHTML="";
+                data.forEach(p=>{
+                    // El admin SIEMPRE ve los botones de Editar y Eliminar en todas las tarjetas.
+                    peliculas.innerHTML += `
+                        <div class="card">
+                            <img src="${p.imagen}">
+                            <h3>${p.nombre}</h3>
+                            <p>Subida por: <b>${p.creador}</b></p>
+                            <button class="btn-edit" onclick='prepararEdicion(${JSON.stringify(p)})'>Editar Info</button>
+                            <button class="btn-delete" onclick="eliminar('${p._id}')">Eliminar de Raíz</button>
+                        </div>`;
+                });
+            });
+        }
+
+        /**
+         * GUARDAR: Envía datos al servidor.
+         * Si el admin edita una peli de otro usuario, la peli se actualiza pero mantiene su creador original.
+         */
+        function guardar(){
+            let datos = {
+                nombre: nombre.value, anio: anio.value, director: director.value,
+                imagen: imagen.value, sinopsis: sinopsis.value, creador: usuario,
+                actores: actores.value.split(",")
+            };
+            let url = editando ? "/editar/"+editando : "/agregarPelicula";
+            let metodo = editando ? "PUT" : "POST";
+
+            fetch(url, {
+                method: metodo,
+                headers: {"Content-Type":"application/json"},
+                body: JSON.stringify(datos)
+            }).then(() => {
+                editando = null;
+                document.getElementById("btnGuardar").innerText = "Agregar al Sistema";
+                limpiarInputs();
+                cargar();
+            });
+        }
+
+        /**
+         * EDICIÓN: Llena el formulario y sube la pantalla al inicio.
+         */
+        function prepararEdicion(p){
+            editando = p._id;
+            nombre.value = p.nombre; anio.value = p.anio;
+            director.value = p.director; imagen.value = p.imagen;
+            sinopsis.value = p.sinopsis; actores.value = p.actores.join(",");
+            document.getElementById("btnGuardar").innerText = "Guardar Cambios";
+            window.scrollTo(0,0); // Comodidad para el admin
+        }
+
+        /**
+         * ELIMINAR: Borrado definitivo.
+         * Envía el ID y el nombre del admin para que el servidor valide el "role: admin".
+         */
+        function eliminar(id) {
+            if (confirm("¿Estás seguro de borrar esta película del sistema?")) {
+                fetch(`/eliminar/${id}/${usuario}`, { 
+                    method: "DELETE" 
+                })
+                .then(r => {
+                    if (r.ok) {
+                        cargar(); 
+                    } else {
+                        alert("Error: No tienes permisos suficientes.");
+                    }
+                });
+            }
+        }
+
+        function limpiarInputs(){
+            nombre.value=""; anio.value=""; director.value=""; 
+            imagen.value=""; sinopsis.value=""; actores.value="";
+        }
+
+        // Búsqueda en tiempo real
+        buscar.onkeyup = () => cargar(buscar.value);
+        
+        // Carga inicial al entrar
+        cargar();
+    </script>
+</body>
+</html>

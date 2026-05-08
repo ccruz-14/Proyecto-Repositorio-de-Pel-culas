@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="login">
+        <h2>Iniciar Sesión</h2>
+        <input id="user" placeholder="Usuario" autocomplete="off">
+        
+        <input id="pass" type="password" placeholder="Contraseña" autocomplete="new-password">
+        
+        <button onclick="entrar()">Entrar</button>
+    </div>
+
+    <script>
+        /**
+         * ENTRAR: Envía las credenciales al servidor y gestiona la respuesta.
+         */
+        function entrar(){
+            // Enviamos el usuario y pass al servidor mediante POST
+            fetch("/login", {
+                method: "POST",
+                headers: {"Content-Type":"application/json"},
+                body: JSON.stringify({ 
+                    username: user.value, 
+                    password: pass.value 
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                // Si el servidor responde con un objeto que tiene 'username', el login fue exitoso
+                if(data.username){
+                    
+                    // Guardamos los datos en Memoria del navegador.
+                    // Esto permite que el nombre y el rol se mantengan mientras navegamos
+                    localStorage.setItem("usuario", data.username);
+                    localStorage.setItem("rol", data.role);
+
+                    // Redirección inteligente según el ROL.
+                    // Si el rol es 'admin' lo mandamos a admin.html, si no, a user.html
+                    location = (data.role === "admin") ? "admin.html" : "user.html";
+
+                } else { 
+                    // Si el servidor no encuentra al usuario, muestra una alerta
+                    alert("Datos incorrectos"); 
+                }
+            });
+        }
+    </script>
+</body>
+</html>

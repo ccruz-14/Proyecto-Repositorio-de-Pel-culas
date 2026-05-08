@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1 id="saludo">Panel de Usuario</h1>
+        <a href="index.html">Cerrar Sesión</a>
+    </header>
+
+    <h3>Agregar Nueva Película a Mi Catálogo</h3>
+    <div class="form-container">
+        <input id="nombre" placeholder="Nombre">
+        <input id="anio" type="number" placeholder="Año">
+        <input id="director" placeholder="Director">
+        <input id="imagen" placeholder="URL Imagen">
+        <input id="sinopsis" placeholder="Sinopsis">
+        <input id="actores" placeholder="Actor 1, Actor 2">
+        <button id="btnGuardar" onclick="guardar()">Agregar Película</button>
+    </div>
+
+    <input id="buscar" placeholder="Buscar en el catálogo general...">
+    
+    <div id="peliculas"></div>
+
+    <hr>
+    
+    <h2> Mis 5 Favoritas</h2>
+    <div id="favoritas"></div>
+
+    <script>
+        // RECUPERACIÓN DE DATOS: Obtenemos el nombre del usuario de la "memoria" del navegador
+        let usuario = localStorage.getItem("usuario");
+        let editando = null;
+        
+        document.getElementById("saludo").innerText = "Hola, " + usuario;
+
+        // CARGAR: Trae las películas y aplica la lógica de permisos visuales
+        function cargar(texto=""){
+            fetch("/peliculas?buscar="+texto)
+            .then(r=>r.json())
+            .then(data=>{
+                peliculas.innerHTML="";
+                data.forEach(p=>{
+                    // LÓGICA DE PERMISOS: Solo si el creador es el usuario logueado mostramos botones de acción
+                    let botonesPropios = (p.creador === usuario) ? 
+                        `<button class="btn-edit" onclick='prepararEdicion(${JSON.stringify(p)})'>Editar</button>
+                         <button class="btn-delete" onclick="eliminarPeli('${p._id}')">Eliminar</button>` : "";
+
+                    // Construcción de la tarjeta
+                    peliculas.innerHTML += `
+                        <div class="card">
+                            <img src="${p.imagen}">
+                            <h3>${p.nombre}</h3>
+                            <p><b>Director:</b> ${p.director} (${p.anio})</p>
+                            ${botonesPropios}
+                            <button onclick='marcarFav(${JSON.stringify(p)})'>⭐ Guardar Favorita</button>
+                        </div>`;
+                });
+            });
+            cargarFavoritas(); // Siempre actualizamos la lista de favoritos al cargar
+        }
+
+        // GUARDAR: Envía los datos al servidor (POST para crear, PUT para editar)
+        function guardar(){
+            let datos = {
+                nombre: nombre.value, anio: anio.value, director: director.value,
+                imagen: imagen.value, sinopsis: sinopsis.value, creador: usuario,
+                actores: actores.value.split(",") // Convierte el texto de actores en una lista
+            };
+            
+            let url = editando ? "/editar/"+editando : "/agregarPelicula";
+            let metodo = editando ? "PUT" : "POST";
+
+            fetch(url, {
+                method: metodo,
+                headers: {"Content-Type":"application/json"},
+                body: JSON.stringify(datos)
+            }).then(() => {
+                editando = null; // Reiniciamos el estado de edición
+                document.getElementById("btnGuardar").innerText = "Agregar Película";
+                limpiarInputs();
+                cargar(); // Refrescamos el catálogo
+            });
+        }
+
+        // ELIMINAR: Pide borrar una película propia al servidor
+        function eliminarPeli(id){
+            if(confirm("¿Eliminar tu película?")){
+                // Enviamos ID de peli y nombre del solicitante para validación.
+                fetch(`/eliminar/${id}/${usuario}`, { method: "DELETE" })
+                .then(() => cargar());
+            }
+        }
+
+        // PREPARAR EDICIÓN: Sube los datos de la tarjeta al formulario de arriba
+        function prepararEdicion(p){
+            editando = p._id; // Guardamos el ID de la peli que estamos editando
+            nombre.value = p.nombre; 
+            anio.value = p.anio;
+            director.value = p.director; 
+            imagen.value = p.imagen;
+            sinopsis.value = p.sinopsis; 
+            actores.value = p.actores.join(","); // Une la lista de actores en un solo texto
+            document.getElementById("btnGuardar").innerText = "Guardar Cambios";
+        }
+
+        // CARGAR FAVORITAS: Hace la lista de 5 favoritas del usuario.
+        function cargarFavoritas(){
+            fetch("/favoritas/"+usuario)
+            .then(r=>r.json())
+            .then(data=>{
+                favoritas.innerHTML="";
+                data.forEach((p, i)=>{
+                    favoritas.innerHTML += `
+                        <div class="card">
+                            <img src="${p.imagen}">
+                            <h3>${p.nombre}</h3>
+                            <p><b>Director:</b> ${p.director} (${p.anio})</p>
+                            <button class="btn-delete" onclick="quitarFav(${i})">❌ Quitar de Favoritos</button>
+                        </div>`;
+                });
+            });
+        }
+
+        // AGREGAR FAVORITA: Envía la peli a la lista personal.
+        function marcarFav(p){
+            fetch("/agregarFavorita", {
+                method:"POST",
+                headers:{"Content-Type":"application/json"},
+                body: JSON.stringify({ username: usuario, pelicula: p })
+            }).then(r=>r.json()).then(d => {
+                // Validación de regla de negocio: máximo 5
+                if(d.mensaje=="limite") alert("Máximo 5 favoritos");
+                cargarFavoritas();
+            });
+        }
+
+        // QUITAR FAVORITA: Borra por posición en el array.
+        function quitarFav(pos){
+            fetch("/eliminarFavorita", {
+                method:"POST",
+                headers:{"Content-Type":"application/json"},
+                body: JSON.stringify({ username: usuario, posicion: pos })
+            }).then(() => cargarFavoritas());
+        }
+
+        // LIMPIEZA: Vacía los inputs después de una acción
+        function limpiarInputs(){
+            nombre.value=""; anio.value=""; director.value=""; 
+            imagen.value=""; sinopsis.value=""; actores.value="";
+        }
+
+        // EVENTO: Búsqueda dinámica al escribir
+        buscar.onkeyup = () => cargar(buscar.value);
+        
+    
+        cargar(); //Carga las películas apenas se abre la página
+    </script>
+</body>
+</html>
